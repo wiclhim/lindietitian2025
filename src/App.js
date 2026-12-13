@@ -36,9 +36,6 @@ import {
   Lock,
   User,
   MessageCircle,
-  ArrowLeft,
-  ArrowRight,
-  ShoppingBag,
   Utensils,
   Star,
   Calendar,
@@ -52,8 +49,6 @@ import {
   AlertTriangle,
   QrCode,
   Clock,
-  Phone,
-  MapPin,
   RefreshCw,
   HelpCircle,
   Circle,
@@ -83,7 +78,8 @@ import ParticleEffect from "./components/ui/ParticleEffect";
 import Header from "./components/ui/Header";
 import { auth, db } from "./config/firebase";
 import { maskTicketId, isSameDay, getRandomPrize } from "./utils/helpers";
-import { THEMES, ADMIN_PIN, LINE_ID, MENU_URL, ORDER_URL } from "./config/constants";
+import { THEMES, LINE_ID } from "./config/constants";
+import { MenuView, OrderLink, StoreInfo } from "./components/PublicStorefrontContent";
 import EasterEggModal from "./components/ui/EasterEggModal";
 import RedeemModal from "./components/ui/RedeemModal";
 import WinnersList from "./components/display/WinnersList";
@@ -321,45 +317,6 @@ function LoadingView() {
     );
 }
 
-function OrderLink({ theme }) {
-  return (
-    <a href={ORDER_URL}
-       className="flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 shadow-lg transition hover:brightness-95 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current md:px-5"
-       style={{ backgroundColor: theme.colors.accent, color: theme.colors.textDark }}>
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/60">
-        <ShoppingBag aria-hidden="true" className="h-6 w-6" />
-      </span>
-      <span className="min-w-0 flex-1 text-left">
-        <span className="block text-lg font-extrabold md:text-xl">線上點餐・預訂</span>
-        <span className="block text-sm font-medium">先訂餐盒，到店取餐</span>
-      </span>
-      <ArrowRight aria-hidden="true" className="h-5 w-5 shrink-0" />
-    </a>
-  );
-}
-
-function MenuView({ goBack, theme }) {
-  return (
-    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <button onClick={goBack} className="flex items-center gap-2 font-bold hover:opacity-80 mb-2 px-3 py-2 rounded-lg hover:bg-white/10 transition-colors text-white">
-        <ArrowLeft className="w-6 h-6" /> 返回
-      </button>
-      <div className="bg-white p-4 md:p-8 rounded-3xl shadow-xl border-2" style={{ borderColor: theme.colors.cardBorder }}>
-        <h2 className="text-2xl md:text-3xl font-bold mb-6 flex items-center gap-3 border-b-2 pb-4" style={{ color: theme.colors.textDark }}>
-          <Utensils className="w-8 h-8" style={{ color: theme.colors.primary }} /> 木木營養食 美味菜單
-        </h2>
-        <div className="mx-auto mb-6 max-w-md">
-          <OrderLink theme={theme} />
-        </div>
-        <div className="flex justify-center bg-gray-50 rounded-2xl overflow-hidden min-h-[300px] md:min-h-[500px] items-center border border-dashed border-gray-300">
-          <img src={MENU_URL} alt="店內菜單" className="max-w-full h-auto object-contain shadow-sm" onError={(e) => { e.target.onerror = null; e.target.src = "https://placehold.co/600x800?text=Menu+Image+Not+Found"; }} />
-        </div>
-        <p className="text-center text-sm md:text-base mt-6 py-2 rounded-lg" style={{ backgroundColor: theme.colors.cardBg, color: theme.colors.textDark }}>* 餐點內容依現場供應為主，圖片僅供參考</p>
-      </div>
-    </div>
-  );
-}
-
 function LandingPage({ setView, goToMenu, theme, eventType = 'both', hasActiveGames, setInitialAction }) {
   const [clickCount, setClickCount] = useState(0);
   const [showEasterEgg, setShowEasterEgg] = useState(false);
@@ -465,65 +422,14 @@ function LandingPage({ setView, goToMenu, theme, eventType = 'both', hasActiveGa
         </button>
       </div>
 
-      <div className="mt-8 w-full max-w-md bg-black/40 backdrop-blur-md p-4 rounded-2xl shadow-lg border border-white/20 text-center space-y-3 z-10 relative text-white">
-        <h3 className="font-bold border-b border-white/20 pb-2 mb-2 flex items-center justify-center gap-2" style={{ color: theme.colors.accent }}>
-            <Store className="w-4 h-4" /> 店家資訊
-        </h3>
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-center gap-2">
-            <Phone className="w-5 h-5 flex-shrink-0" style={{ color: theme.colors.accent }} /> 
-            <span className="font-medium text-white/80">餐盒訂購專線：</span> 
-            <a href="tel:0903282278" className="font-bold hover:text-white transition-colors border-b border-dashed" style={{ color: theme.colors.accent }}>0903-282278</a>
-          </div>
-          <div className="flex items-start justify-center gap-2">
-            <MapPin className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: theme.colors.success }} />
-            <div className="text-left"><span className="font-medium text-white/80">地址：</span> <a href="https://www.google.com/maps/search/?api=1&query=台中市北區文心路四段198-1號" target="_blank" rel="noreferrer" className="hover:text-white transition-colors" style={{ color: theme.colors.accent }}>台中市北區文心路四段198-1號</a></div>
-          </div>
-        </div>
-      </div>
+      <StoreInfo theme={theme} />
     </div>
   );
 }
 
-function AdminLogin({ setView, theme, isDemoMode }) {
-  const [pin, setPin] = useState("");
-  const [msg, setMsg] = useState("");
-
-  const handleLogin = (e) => {
-    e.preventDefault();
-    if (pin === ADMIN_PIN) {
-      setView("admin-dash");
-    } else {
-      setMsg("密碼錯誤");
-      setPin("");
-    }
-  };
-
-  return (
-    <div className="max-w-sm mx-auto mt-10 bg-white p-8 rounded-3xl shadow-xl border-t-8 animate-in fade-in slide-in-from-bottom-4" style={{ borderColor: theme.colors.primary }}>
-      <h2 className="text-2xl font-bold text-center mb-6" style={{ color: theme.colors.textDark }}>店長管理登入</h2>
-      <form onSubmit={handleLogin} className="space-y-4">
-        <input 
-          type="password" 
-          value={pin} 
-          onChange={(e) => setPin(e.target.value)} 
-          placeholder="請輸入管理密碼" 
-          className="w-full p-4 border rounded-xl text-center text-xl tracking-widest outline-none focus:ring-2 text-black"
-          style={{ focusRing: theme.colors.primary }}
-          inputMode="numeric"
-          autoFocus
-        />
-        {msg && <p className="text-red-500 text-center font-bold bg-red-50 p-2 rounded-lg">{msg}</p>}
-        <button className="w-full text-white font-bold py-4 rounded-xl shadow-lg active:scale-95 transition-transform"
-          style={{ backgroundColor: theme.colors.primary }}>
-          登入系統
-        </button>
-        <button type="button" onClick={() => setView("landing")} className="w-full text-gray-400 text-sm hover:text-gray-600 underline">
-          返回首頁
-        </button>
-      </form>
-    </div>
-  );
+// Retired until a verified staff identity is available.
+function AdminLogin({ setView }) {
+  return <div role="status"><p>會員後台維護中。</p><button onClick={() => setView("landing")}>返回</button></div>;
 }
 
 function CustomerLogin({ setView, setCurrentUserData, theme, isDemoMode }) {
