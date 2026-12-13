@@ -44,11 +44,11 @@ const RequestApproval = ({ theme, isDemoMode }) => {
     const q = query(
       collection(db, "pending_requests"),
       where("status", "==", "pending"),
-      orderBy("timestamp", "desc")
+
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      setRequests(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+      setRequests(snapshot.docs.map(d => ({ ...d.data(),id:d.id })).sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0)));
     });
 
     return () => unsubscribe();
@@ -86,6 +86,9 @@ const RequestApproval = ({ theme, isDemoMode }) => {
           throw new Error("Customer does not exist!");
         }
 
+        const pending=await transaction.get(doc(db,"pending_requests",req.id));
+        if(pending.data()?.status!=="pending" || pending.data()?.customerId!==req.customerId) throw Error("Already processed");
+        if(![finalAmount,finalBentoQty].every(v=>Number.isSafeInteger(v) && v>=0)) throw Error("Invalid input");
         const customerData = customerDoc.data();
         const newTotal = (customerData.totalSpent || 0) + finalAmount;
         const newPoints = (customerData.points || 0) + finalBentoQty;

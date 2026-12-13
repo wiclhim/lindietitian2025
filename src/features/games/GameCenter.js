@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from "react";
 import { doc, getDoc, collection, writeBatch, serverTimestamp } from "firebase/firestore";
 import { Loader2, XCircle, Gamepad2, CheckCircle2, Dices, Scissors, Eraser } from "lucide-react";
+import { call } from "../../config/member";
 import { db } from "../../config/firebase";
 import { isSameDay, getRandomPrize } from "../../utils/helpers";
 import { DiceGame, RPSGame, ScratchGame } from "./MiniGames";
@@ -64,56 +65,17 @@ const GameCenter = ({ userData, theme, isDemoMode, onClose }) => {
 
     }, [isDemoMode, userData?.id]); // 依賴 ID 確保重開視窗會執行
 
-    const handleGameEnd = async (gameId, isWin, prizeName) => {
-        if (!userData?.id) return;
-        const now = new Date();
-        
-        // 更新本地狀態以即時顯示 (讓按鈕立刻變灰)
-        setPlayedStatus(prev => ({ ...prev, [gameId]: { seconds: now.getTime() / 1000 } }));
-
-        if (isDemoMode) {
-            if(isWin) alert(`(Demo) 恭喜獲得：${prizeName}`);
-            setActiveGame(null);
-            return;
-        }
-
-        try {
-            const batch = writeBatch(db);
-            const userRef = doc(db, "customers", userData.id);
-            
-            // 1. 更新最後遊玩時間
-            batch.set(userRef, { 
-                gamesLastPlayed: { ...playedStatus, [gameId]: serverTimestamp() } 
-            }, { merge: true });
-
-            // 2. 如果贏了，發送獎品
-            if (isWin) {
-                const newPrizeRef = doc(collection(db, "prizes"));
-                const expiresAt = new Date();
-                expiresAt.setMonth(expiresAt.getMonth() + 1); // 遊戲獎品期限1個月
-                
-                batch.set(newPrizeRef, {
-                    name: `🎮 挑戰禮：${prizeName}`,
-                    claimed: true, redeemed: false,
-                    winner: { name: userData.name, phone: userData.phone, ticketId: `GAME-${gameId.toUpperCase()}-${Date.now().toString().slice(-4)}` },
-                    type: 'game_reward',
-                    createdAt: serverTimestamp(),
-                    expiresAt: expiresAt
-                });
-            }
-            await batch.commit();
-            if(isWin) alert(`🎉 太棒了！獲得「${prizeName}」\n請至「我的獎品匣」查看。`);
-        } catch (error) {
-            console.error("Game save error:", error);
-            alert("資料儲存失敗，請檢查網路連線");
-        }
-        
-        setActiveGame(null);
-    };
-
     if (activeGame) {
-        const commonProps = { 
-            onEnd: (isWin) => handleGameEnd(activeGame, isWin, getRandomPrize(gameSettings[activeGame]?.prizes)), 
+        const commonProps = {
+            playRound: async choice=>{
+                try {return await call("game",{game:activeGame,choice});}
+                catch(err){alert(err.message);setActiveGame(null);return null;}
+            },
+            onEnd: result=>{
+                setPlayedStatus(prev=>({...prev,[activeGame]:{seconds:Date.now()/1000}}));
+                if(result.win)alert("🎉 太棒了！獲得「"+result.prize+"」，請至「我的獎品匣」查看。");
+                setActiveGame(null);
+            },
             onClose: () => setActiveGame(null), 
             theme 
         };

@@ -1,10 +1,64 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Loyalty client access remains off until staff/member authorization is ready.
-    // Existing documents are not modified by these rules.
-    match /{document=**} {
-      allow read, write: if false;
+    // UID identifies the dedicated server; only the server has its Firebase credential.
+    function server() {
+      return request.auth != null && request.auth.uid == 'tLX4UL9FMgXTfZHEORk6ELJ3dVF3';
+    }
+    function session() {
+      return get(/databases/$(database)/documents/_sessions/$(request.auth.uid)).data;
+    }
+    function active(role) {
+      return request.auth != null && exists(/databases/$(database)/documents/_sessions/$(request.auth.uid))
+        && session().until > request.time && session().role == role;
+    }
+    function manager() {
+      return active('manager')
+        && get(/databases/$(database)/documents/_credentials/manager).data.uid == session().uid;
+    }
+    function member() {
+      return active('member')
+        && get(/databases/$(database)/documents/_credentials/$(session().phone)).data.uid == session().uid;
+    }
+    match /_credentials/{key} {
+      allow get, create, update: if server();
+    }
+    match /_sessions/{sid} {
+      allow get, create, delete: if server();
+    }
+    match /_limits/{key} {
+      allow get, create, update, delete: if server();
+    }
+    match /_redemptions/{key} {
+      allow get, create: if server();
+    }
+    match /_audit/{key} {
+      allow get, create: if server();
+    }
+    match /customers/{phone} {
+      allow get: if server() || manager() || (member() && session().phone == phone
+        && !resource.data.keys().hasAny(['pin','password','hash','salt','box']));
+      allow list: if manager();
+      allow create, delete: if server();
+      allow update: if (server() || manager()) && request.resource.data.phone == phone
+        && !request.resource.data.keys().hasAny(['pin','password','hash','salt','box']);
+    }
+    match /prizes/{id} {
+      allow read: if server() || manager() || (member() && resource.data.winner.phone == session().phone);
+      allow create, update: if server() || manager();
+      allow delete: if manager();
+    }
+    match /pending_requests/{id} {
+      allow get: if server();
+      allow read: if manager() || (member() && resource.data.customerId == session().phone);
+      allow create: if server();
+      allow update: if manager() && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved','rejected']
+        && request.resource.data.customerId == resource.data.customerId;
+    }
+    match /settings/{key} {
+      allow get: if key in ['global','loyalty','games'];
+      allow create, update: if manager() && key in ['global','loyalty','games'];
     }
   }
 }

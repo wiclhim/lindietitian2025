@@ -1,6 +1,8 @@
 // src/features/admin/CustomerList.js
 import React, { useState, useEffect } from "react";
 import { collection, query, orderBy, onSnapshot, deleteDoc, doc } from "firebase/firestore";
+import MemberPin from "./MemberPin";
+import { call } from "../../config/member";
 import { Users, Trash2 } from "lucide-react";
 import { db } from "../../config/firebase";
 
@@ -8,18 +10,19 @@ const CustomerList = ({ theme, isDemoMode }) => {
   const [customers, setCustomers] = useState([]);
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
   
+  const [selected,select]=useState(null);
   const customersRef = collection(db, "customers");
   
   useEffect(() => { 
       if (isDemoMode) {
           setCustomers([
-              { id: '1', phone: '0912345678', name: '王小明', totalSpent: 3200, points: 5, pin: '0000' },
-              { id: '2', phone: '0987654321', name: '陳美麗', totalSpent: 150, points: 0, pin: '1234' },
+              { id: '1', phone: '0912345678', name: '王小明', totalSpent: 3200, points: 5 },
+              { id: '2', phone: '0987654321', name: '陳美麗', totalSpent: 150, points: 0 },
           ]);
           return;
       }
       const q = query(customersRef, orderBy("totalSpent", "desc")); 
-      const unsubscribe = onSnapshot(q, (snapshot) => { setCustomers(snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))); }); return () => unsubscribe(); 
+      const unsubscribe = onSnapshot(q, (snapshot) => { setCustomers(snapshot.docs.map((d) => ({ ...d.data(), id:d.id }))); }); return () => unsubscribe();
   }, [isDemoMode]);
   
   const handleConfirmDelete = async (id) => { 
@@ -28,21 +31,22 @@ const CustomerList = ({ theme, isDemoMode }) => {
           setDeleteConfirmId(null);
           return;
       }
-      await deleteDoc(doc(customersRef, id)); setDeleteConfirmId(null); 
+      try {await call("removeCustomer",{phone:id}); setDeleteConfirmId(null);} catch(err){alert(err.message);}
   };
 
   return (
     <div className="bg-white rounded-3xl shadow-sm border overflow-hidden max-w-4xl mx-auto" style={{ borderColor: theme.colors.cardBorder }}>
       <div className="p-5 bg-gray-50 border-b" style={{ borderColor: theme.colors.cardBorder }}><h2 className="font-bold text-lg flex items-center gap-2" style={{ color: theme.colors.textDark }}><Users className="w-5 h-5" /> 顧客列表 ({customers.length})</h2></div>
+      {selected&&<MemberPin phone={selected} onClose={()=>select(null)}/>}
       <div className="divide-y divide-gray-100 max-h-[60vh] overflow-y-auto custom-scrollbar">
         {customers.map((c) => (
-          <div key={c.id} className="p-5 flex items-center justify-between hover:bg-gray-50 transition-colors">
+          <div key={c.id} className="p-4 flex flex-wrap gap-2 items-center justify-between hover:bg-gray-50 transition-colors">
             <div className="flex flex-col">
               <p className="font-bold text-lg tracking-wide text-gray-800">{c.phone}</p>
-              <div className="flex gap-2 text-sm text-gray-500">
+              <div className="flex flex-wrap gap-2 text-sm text-gray-500">
                 <span>{c.name || "未命名"}</span>
                 <span className="text-gray-300">|</span>
-                <span>密碼: {c.pin}</span>
+                <button type="button" className="underline font-bold text-gray-700" onClick={()=>select(c.id)}>查看密碼</button>
                 <span className="text-gray-300">|</span>
                 <span>點數: {c.points || 0}</span>
               </div>

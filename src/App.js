@@ -1,27 +1,8 @@
 import AdminDashboard from "./features/admin/AdminDashboard";
 import GameCenter from "./features/games/GameCenter";
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import {
-  collection,
-  addDoc,
-  updateDoc,
-  doc,
-  onSnapshot,
-  query,
-  orderBy,
-  serverTimestamp,
-  deleteDoc,
-  getDoc,
-  setDoc,
-  writeBatch,
-  getDocs,
-  increment,
-  where,
-  arrayUnion,
-  Timestamp,
-  deleteField,
-} from "firebase/firestore";
-import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "firebase/auth";
+import {collection, doc, onSnapshot, query, where} from "firebase/firestore";
+import { call, login, logout } from "./config/member";
 
 import {
   Gift,
@@ -36,6 +17,9 @@ import {
   Lock,
   User,
   MessageCircle,
+  ArrowLeft,
+  ArrowRight,
+  ShoppingBag,
   Utensils,
   Star,
   Calendar,
@@ -49,6 +33,8 @@ import {
   AlertTriangle,
   QrCode,
   Clock,
+  Phone,
+  MapPin,
   RefreshCw,
   HelpCircle,
   Circle,
@@ -78,8 +64,7 @@ import ParticleEffect from "./components/ui/ParticleEffect";
 import Header from "./components/ui/Header";
 import { auth, db } from "./config/firebase";
 import { maskTicketId, isSameDay, getRandomPrize } from "./utils/helpers";
-import { THEMES, LINE_ID } from "./config/constants";
-import { MenuView, OrderLink, StoreInfo } from "./components/PublicStorefrontContent";
+import { THEMES, LINE_ID, MENU_URL, ORDER_URL } from "./config/constants";
 import EasterEggModal from "./components/ui/EasterEggModal";
 import RedeemModal from "./components/ui/RedeemModal";
 import WinnersList from "./components/display/WinnersList";
@@ -115,14 +100,10 @@ function PublicMenuPage() {
 }
 
 function StorefrontApp() {
-  const [user, setUser] = useState(null);
+  const user = auth?.currentUser;
   const [view, setView] = useState("landing");
   const [currentUserData, setCurrentUserData] = useState(null);
   const [prevView, setPrevView] = useState("landing");
-  const [loading, setLoading] = useState(true);
-  const [configError, setConfigError] = useState(false);
-  const [authError, setAuthError] = useState(null); 
-  
   // 優先從 localStorage 讀取上次的主題，解決閃爍問題
   const [currentThemeId, setCurrentThemeId] = useState(() => {
     try {
@@ -132,7 +113,7 @@ function StorefrontApp() {
     }
   });
 
-  const [isDemoMode, setIsDemoMode] = useState(false);
+  const isDemoMode = false;
   const [eventType, setEventType] = useState('both'); 
   
   // 紀錄是否需要自動開啟回報視窗或遊戲
@@ -149,63 +130,10 @@ function StorefrontApp() {
   }, [gameSettings, isDemoMode]);
 
   useEffect(() => {
-    let mounted = true;
-    const timeoutId = setTimeout(() => {
-        if (loading && mounted) {
-            console.warn("Auth connection timed out");
-            setAuthError("連線逾時 (10s)。請檢查網路狀況或 API Key 設定。");
-            setLoading(false);
-        }
-    }, 10000); 
-
-    if (!auth) {
-      setConfigError(true);
-      setLoading(false);
-      return () => clearTimeout(timeoutId);
-    }
-
-    const initAuth = async () => {
-      try {
-        if (typeof window.__initial_auth_token !== 'undefined' && window.__initial_auth_token) {
-           try {
-             await signInWithCustomToken(auth, window.__initial_auth_token);
-           } catch (e) { console.warn("Fallback auth"); }
-        } else {
-            await signInAnonymously(auth);
-        }
-      } catch (error) {
-        console.error("Auth failed:", error);
-        if (mounted) {
-            setAuthError(error.message || "Authentication failed");
-            setLoading(false);
-        }
-      }
-    };
-
-    initAuth();
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      if (mounted) {
-          if (u) {
-              setUser(u);
-              setLoading(false);
-              setAuthError(null); 
-              clearTimeout(timeoutId);
-          }
-      }
-    });
-
-    return () => { 
-        mounted = false;
-        clearTimeout(timeoutId);
-        unsubscribe(); 
-    };
-  }, []);
-
-  useEffect(() => {
     let unsubGlobal = () => {};
     let unsubGames = () => {};
 
-    if (db && user && !isDemoMode) {
+    if (db && !isDemoMode) {
         try {
             const settingsRef = doc(db, "settings", "global");
             unsubGlobal = onSnapshot(settingsRef, (docSnap) => {
@@ -229,48 +157,16 @@ function StorefrontApp() {
         } catch(e) { console.log("DB error", e); }
     }
     return () => { unsubGlobal(); unsubGames(); };
-  }, [user, isDemoMode]);
+  }, [isDemoMode]);
 
   const handleLogout = () => {
     setView("landing");
     setCurrentUserData(null);
+    setPrevView("landing");
+    if(auth?.currentUser) logout().catch(()=>{});
   };
   const goToMenu = () => { setPrevView(view); setView("menu-view"); };
   const goBackFromMenu = () => { setView(prevView); };
-
-  if (configError) return <ConfigErrorView />;
-  
-  if (authError) return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-red-50 text-red-900 p-6 text-center">
-          <AlertTriangle className="w-12 h-12 text-red-600 mb-4" />
-          <h2 className="text-2xl font-bold mb-2">連線失敗 (Firebase Error)</h2>
-          <p className="bg-white p-4 rounded border border-red-200 font-mono text-sm mb-4 break-all">
-              {authError}
-          </p>
-          <p className="text-sm text-gray-600 mb-6">
-              常見原因：API Key 限制、網域未授權、或匿名登入未開啟。
-          </p>
-          <div className="flex gap-2 justify-center">
-            <button 
-                onClick={() => window.location.reload()} 
-                className="px-6 py-2 bg-red-600 text-white rounded-full font-bold hover:bg-red-700 transition-colors"
-            >
-                重試連線
-            </button>
-          </div>
-      </div>
-  );
-
-  if (loading) return (
-      <div className="flex flex-col items-center justify-center h-screen font-bold text-xl gap-4 text-gray-600 bg-gray-50">
-        <div className="flex items-center gap-3">
-            <Loader2 className="animate-spin h-6 w-6" />
-            載入中...
-        </div>
-      </div>
-  );
-  
-  if (!user && !isDemoMode) return <LoadingView />;
 
   return (
     <ThemeContext.Provider value={theme}>
@@ -297,24 +193,43 @@ function StorefrontApp() {
   );
 }
 
-function ConfigErrorView() {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100 text-gray-800 p-4 text-center">
-        <div className="bg-white p-6 md:p-8 rounded-3xl shadow-xl max-w-lg w-full">
-          <h1 className="text-2xl font-bold mb-3 text-red-600">設定錯誤</h1>
-          <p className="mb-6">請檢查程式碼上方的 Firebase 設定。</p>
-        </div>
-      </div>
-    );
+function OrderLink({ theme }) {
+  return (
+    <a href={ORDER_URL}
+       className="flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 shadow-lg transition hover:brightness-95 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current md:px-5"
+       style={{ backgroundColor: theme.colors.accent, color: theme.colors.textDark }}>
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/60">
+        <ShoppingBag aria-hidden="true" className="h-6 w-6" />
+      </span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block text-lg font-extrabold md:text-xl">線上點餐・預訂</span>
+        <span className="block text-sm font-medium">先訂餐盒，到店取餐</span>
+      </span>
+      <ArrowRight aria-hidden="true" className="h-5 w-5 shrink-0" />
+    </a>
+  );
 }
 
-function LoadingView() {
-    return (
-      <div className="flex items-center justify-center h-screen font-bold text-xl gap-3 text-gray-600 bg-gray-50">
-        <Loader2 className="animate-spin h-6 w-6" />
-        載入中...
+function MenuView({ goBack, theme }) {
+  return (
+    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <button onClick={goBack} className="flex items-center gap-2 font-bold hover:opacity-80 mb-2 px-3 py-2 rounded-lg hover:bg-white/10 transition-colors text-white">
+        <ArrowLeft className="w-6 h-6" /> 返回
+      </button>
+      <div className="bg-white p-4 md:p-8 rounded-3xl shadow-xl border-2" style={{ borderColor: theme.colors.cardBorder }}>
+        <h2 className="text-2xl md:text-3xl font-bold mb-6 flex items-center gap-3 border-b-2 pb-4" style={{ color: theme.colors.textDark }}>
+          <Utensils className="w-8 h-8" style={{ color: theme.colors.primary }} /> 木木營養食 美味菜單
+        </h2>
+        <div className="mx-auto mb-6 max-w-md">
+          <OrderLink theme={theme} />
+        </div>
+        <div className="flex justify-center bg-gray-50 rounded-2xl overflow-hidden min-h-[300px] md:min-h-[500px] items-center border border-dashed border-gray-300">
+          <img src={MENU_URL} alt="店內菜單" className="max-w-full h-auto object-contain shadow-sm" onError={(e) => { e.target.onerror = null; e.target.src = "https://placehold.co/600x800?text=Menu+Image+Not+Found"; }} />
+        </div>
+        <p className="text-center text-sm md:text-base mt-6 py-2 rounded-lg" style={{ backgroundColor: theme.colors.cardBg, color: theme.colors.textDark }}>* 餐點內容依現場供應為主，圖片僅供參考</p>
       </div>
-    );
+    </div>
+  );
 }
 
 function LandingPage({ setView, goToMenu, theme, eventType = 'both', hasActiveGames, setInitialAction }) {
@@ -422,14 +337,69 @@ function LandingPage({ setView, goToMenu, theme, eventType = 'both', hasActiveGa
         </button>
       </div>
 
-      <StoreInfo theme={theme} />
+      <div className="mt-8 w-full max-w-md bg-black/40 backdrop-blur-md p-4 rounded-2xl shadow-lg border border-white/20 text-center space-y-3 z-10 relative text-white">
+        <h3 className="font-bold border-b border-white/20 pb-2 mb-2 flex items-center justify-center gap-2" style={{ color: theme.colors.accent }}>
+            <Store className="w-4 h-4" /> 店家資訊
+        </h3>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-center gap-2">
+            <Phone className="w-5 h-5 flex-shrink-0" style={{ color: theme.colors.accent }} />
+            <span className="font-medium text-white/80">餐盒訂購專線：</span>
+            <a href="tel:0903282278" className="font-bold hover:text-white transition-colors border-b border-dashed" style={{ color: theme.colors.accent }}>0903-282278</a>
+          </div>
+          <div className="flex items-start justify-center gap-2">
+            <MapPin className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: theme.colors.success }} />
+            <div className="text-left"><span className="font-medium text-white/80">地址：</span> <a href="https://www.google.com/maps/search/?api=1&query=台中市北區文心路四段198-1號" target="_blank" rel="noreferrer" className="hover:text-white transition-colors" style={{ color: theme.colors.accent }}>台中市北區文心路四段198-1號</a></div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
-// Retired until a verified staff identity is available.
-function AdminLogin({ setView }) {
-  return <div role="status"><p>會員後台維護中。</p><button onClick={() => setView("landing")}>返回</button></div>;
+function AdminLogin({ setView, theme, isDemoMode }) {
+  const [pin, setPin] = useState("");
+  const [msg, setMsg] = useState("");
+
+  const [busy,setBusy] = useState(false);
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    if (!pin || busy) return;
+    setBusy(true);
+    try {
+      await login("manager",{pin});
+      setView("admin-dash");
+    } catch(err) {
+      setMsg(err.message);
+      setPin("");
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="max-w-sm mx-auto mt-10 bg-white p-8 rounded-3xl shadow-xl border-t-8 animate-in fade-in slide-in-from-bottom-4" style={{ borderColor: theme.colors.primary }}>
+      <h2 className="text-2xl font-bold text-center mb-6" style={{ color: theme.colors.textDark }}>店長管理登入</h2>
+      <form onSubmit={handleLogin} className="space-y-4">
+        <input
+          type="password"
+          value={pin}
+          onChange={(e) => setPin(e.target.value)}
+          placeholder="請輸入管理密碼"
+          className="w-full p-4 border rounded-xl text-center text-xl tracking-widest outline-none focus:ring-2 text-black"
+          style={{ focusRing: theme.colors.primary }}
+          autoComplete="current-password" required
+          autoFocus
+        />
+        {msg && <p className="text-red-500 text-center font-bold bg-red-50 p-2 rounded-lg">{msg}</p>}
+        <button disabled={busy} className="w-full text-white font-bold py-4 rounded-xl shadow-lg active:scale-95 transition-transform"
+          style={{ backgroundColor: theme.colors.primary }}>
+          登入系統
+        </button>
+        <button type="button" onClick={() => setView("landing")} className="w-full text-gray-400 text-sm hover:text-gray-600 underline">
+          返回首頁
+        </button>
+      </form>
+    </div>
+  );
 }
 
 function CustomerLogin({ setView, setCurrentUserData, theme, isDemoMode }) {
@@ -439,76 +409,37 @@ function CustomerLogin({ setView, setCurrentUserData, theme, isDemoMode }) {
   const [isRegistering, setIsRegistering] = useState(false);
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
-  const customersRef = collection(db, "customers");
-
   const handleLogin = async (e) => {
     e.preventDefault();
-    setLoading(true);
-    if (!phone || !pin) return;
-    
-    if (isDemoMode) {
-         setTimeout(() => {
-            if ((phone === '0912345678' && pin === '0000') || (phone === '0987654321' && pin === '1234')) {
-                 setCurrentUserData({ id: phone, phone, name: phone==='0912345678'?'王小明':'陳美麗', totalSpent: phone==='0912345678'?3200:150, points: phone==='0912345678'?5:0, history: [], redeemedMilestones: [] });
-                 setView("customer-dash");
-            } else {
-                setMsg("展示模式：帳號或密碼錯誤 (試試 0912345678 / 0000)");
-            }
-            setLoading(false);
-        }, 500);
-        return;
+    if(loading) return;
+    if(isRegistering && !/^[0-9]{4,6}$/.test(pin)) {
+      setMsg("請設定 4～6 碼數字查詢密碼");
+      return;
     }
-    try {
-      const docRef = doc(customersRef, phone);
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        if (data.pin === pin) { setCurrentUserData({ id: docSnap.id, ...data }); setView("customer-dash"); }
-        else setMsg("密碼錯誤，請重試");
-      } else { setMsg("找不到此號碼，請先註冊"); setIsRegistering(true); }
-    } catch (err) { console.error(err); setMsg("系統忙碌中，請稍後再試"); }
-    setLoading(false);
-  };
-
-  const handleRegister = async (e) => {
-    e.preventDefault();
-    if (!phone || !pin || !name) return;
     setLoading(true);
-    if (isDemoMode) {
-        setTimeout(() => {
-            setCurrentUserData({ id: phone, phone, name, pin, totalSpent: 0, points: 0, history: [], redeemedMilestones: [] });
-            setView("customer-dash");
-            setLoading(false);
-        }, 500);
-        return;
-    }
+    setMsg("");
     try {
-      const docRef = doc(customersRef, phone);
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists()) { setMsg("此號碼已註冊過，請直接登入"); setIsRegistering(false); }
-      else {
-        const newUser = { phone, name, pin, totalSpent: 0, usedTicketCount: 0, points: 0, redeemedMilestones: [], joinedAt: serverTimestamp(), history: [] };
-        await setDoc(docRef, newUser);
-        setCurrentUserData({ id: phone, ...newUser });
-        setView("customer-dash");
-      }
-    } catch (err) { console.error(err); setMsg("註冊失敗: " + err.message); }
-    setLoading(false);
+      const account=await login(isRegistering?"register":"login",{phone:phone.trim(),pin,name});
+      setCurrentUserData(account);
+      setView("customer-dash");
+    } catch(err) { setMsg(err.message); }
+    finally { setLoading(false); }
   };
 
   return (
     <div className="max-w-md mx-auto mt-6 bg-white p-6 md:p-8 rounded-3xl shadow-xl border-t-8" style={{ borderColor: theme.colors.primary }}>
       <h2 className="text-2xl font-bold text-center mb-8" style={{ color: theme.colors.textDark }}>{isRegistering ? "新顧客註冊" : "顧客查詢/登入"}</h2>
-      <form onSubmit={isRegistering ? handleRegister : handleLogin} className="space-y-5">
+      <form onSubmit={handleLogin} className="space-y-5">
         <div><label className="block text-base font-medium text-gray-600 mb-2">手機號碼</label><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0912345678" className="w-full p-4 border border-gray-300 rounded-xl outline-none text-gray-800 text-lg bg-gray-50 text-black" required inputMode="tel" /></div>
-        {isRegistering && <div className="animate-in slide-in-from-top-2"><label className="block text-base font-medium text-gray-600 mb-2">您的稱呼</label><input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如: 王小明" className="w-full p-4 border border-gray-300 rounded-xl outline-none text-gray-800 text-lg bg-gray-50 text-black" required /></div>}
-        <div><label className="block text-base font-medium text-gray-600 mb-2">{isRegistering ? "設定查詢密碼 (4-6碼)" : "查詢密碼"}</label><input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="••••" className="w-full p-4 border border-gray-300 rounded-xl outline-none text-gray-800 text-lg bg-gray-50 text-black" required inputMode="numeric" /></div>
+        {isRegistering && <div className="animate-in slide-in-from-top-2"><label className="block text-base font-medium text-gray-600 mb-2">您的稱呼</label><input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：王小明" maxLength={40} className="w-full p-4 border border-gray-300 rounded-xl outline-none text-gray-800 text-lg bg-gray-50 text-black" required /></div>}
+        <div><label className="block text-base font-medium text-gray-600 mb-2">{isRegistering ? "設定查詢密碼（4～6 碼數字）" : "查詢密碼"}</label><input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="••••" className="w-full p-4 border border-gray-300 rounded-xl outline-none text-gray-800 text-lg bg-gray-50 text-black" required inputMode={isRegistering?"numeric":"text"} autoComplete={isRegistering?"new-password":"current-password"} pattern={isRegistering?"[0-9]{4,6}":undefined} aria-label="查詢密碼" title={isRegistering?"請輸入 4～6 碼數字":undefined} />
+        {isRegistering&&<p className="mt-2 text-sm leading-6 text-gray-700">請設定 4～6 碼數字，僅供本店查詢使用。店長經驗證後可查看此密碼，請勿使用金融卡、手機解鎖或其他帳號的密碼。</p>}</div>
         {msg && <p className="text-base font-bold text-center bg-red-50 p-3 rounded-xl border border-red-100 text-red-600">{msg}</p>}
         <button disabled={loading} className="w-full text-white font-bold py-4 rounded-xl shadow-lg active:shadow-none active:translate-y-1 transition-all disabled:opacity-50 text-lg md:text-xl mt-4"
                 style={{ backgroundColor: theme.colors.primary }}>
             {loading ? "處理中..." : isRegistering ? "立即註冊" : "登入查詢"}
         </button>
-        <div className="text-center pt-4"><button type="button" onClick={() => { setIsRegistering(!isRegistering); setMsg(""); }} className="text-base underline decoration-dashed p-2" style={{ color: theme.colors.textDark }}>{isRegistering ? "已經有帳號？返回登入" : "第一次來？點此註冊"}</button></div>
+        <div className="text-center pt-4"><button type="button" onClick={() => { setIsRegistering(!isRegistering); setMsg(""); setPin(""); }} className="text-base underline decoration-dashed p-2" style={{ color: theme.colors.textDark }}>{isRegistering ? "已經有帳號？返回登入" : "第一次來？點此註冊"}</button></div>
       </form>
     </div>
   );
@@ -528,9 +459,11 @@ function CustomerDashboard({ userData, goToMenu, theme, isDemoMode, eventType = 
   const [showSelfCheckIn, setShowSelfCheckIn] = useState(false);
   const [reportAmount, setReportAmount] = useState("");
   const [reportBento, setReportBento] = useState("");
-  const [reportDate, setReportDate] = useState(new Date().toISOString().split("T")[0]);
+  const [reportDate, setReportDate] = useState(new Date(Date.now()+8*3600000).toISOString().slice(0,10));
   const [pendingRequests, setPendingRequests] = useState([]);
   const [reportMsg, setReportMsg] = useState("");
+  const reportLock=useRef(false);
+  const rewardKey=useRef(null);
 
   const showLottery = eventType === 'lottery' || eventType === 'both';
   const showLoyalty = eventType === 'loyalty' || eventType === 'both';
@@ -563,7 +496,7 @@ function CustomerDashboard({ userData, goToMenu, theme, isDemoMode, eventType = 
 
     const docRef = doc(db, "customers", userData.id);
     const unsubscribe = onSnapshot(docRef, (docSnap) => {
-      if (docSnap.exists()) setData({ id: docSnap.id, ...docSnap.data() });
+      if (docSnap.exists()) setData({ ...docSnap.data(), id:docSnap.id });
     });
     
     const settingsRef = doc(db, "settings", "loyalty");
@@ -610,16 +543,11 @@ function CustomerDashboard({ userData, goToMenu, theme, isDemoMode, eventType = 
       return;
     }
 
+    if(reportLock.current)return;
+    reportLock.current=true;
     try {
-      await addDoc(collection(db, "pending_requests"), {
-        customerId: data.id,
-        customerName: data.name || data.phone,
-        date: reportDate,
-        amount: parseInt(reportAmount || 0),
-        bentoQty: parseInt(reportBento || 0),
-        status: "pending",
-        timestamp: serverTimestamp()
-      });
+      await call("report",{requestId:crypto.randomUUID(),date:reportDate,amount:Number(reportAmount||0),bentoQty:Number(reportBento||0)});
+      setTimeout(()=>{reportLock.current=false;},1600);
       setReportMsg("申請已送出！請等待店長確認。");
       setTimeout(() => {
         setShowSelfCheckIn(false);
@@ -628,7 +556,7 @@ function CustomerDashboard({ userData, goToMenu, theme, isDemoMode, eventType = 
         setReportBento("");
       }, 1500);
     } catch (error) {
-      console.error("Report failed:", error);
+      reportLock.current=false;
       setReportMsg("送出失敗，請稍後再試");
     }
   };
@@ -639,12 +567,13 @@ function CustomerDashboard({ userData, goToMenu, theme, isDemoMode, eventType = 
         return;
     }
     try {
-      await updateDoc(doc(db, "prizes", prizeId), { redeemed: true, redeemedAt: serverTimestamp() });
+      await call("redeem",{prizeId});
       setConfirmRedeemId(null);
-    } catch (error) { console.error("Redeem failed:", error); alert("兌換失敗，請稍後再試"); }
+    } catch (error) { console.error("Redeem failed:", error); alert(error.message || "兌換失敗，請稍後再試"); }
   };
 
   const openRedeemModal = (milestone) => {
+      rewardKey.current=crypto.randomUUID();
       setSelectedMilestone(milestone);
       setModalOpen(true);
   };
@@ -659,37 +588,14 @@ function CustomerDashboard({ userData, goToMenu, theme, isDemoMode, eventType = 
       const currentPoints = Number(data.points) || 0;
       if (currentPoints < selectedMilestone) { alert("點數不足，無法兌換！"); return; }
       setIsProcessing(true);
-      const prizeName = loyaltySettings[selectedMilestone] || theme.milestoneText;
-      
-      const prizesRef = collection(db, "prizes");
-      const customerRef = doc(db, "customers", data.id);
-      
-      const expiresAt = new Date();
-      expiresAt.setMonth(expiresAt.getMonth() + 6);
-
       try {
-          const batch = writeBatch(db);
-          const newPrizeRef = doc(prizesRef);
-          batch.set(newPrizeRef, {
-              name: `🎁 集點好禮：${prizeName}`,
-              claimed: true, redeemed: false,
-              winner: { name: data.name || "貴賓", phone: userData.id, ticketId: `LOYALTY-${selectedMilestone}PTS-${Date.now().toString().slice(-4)}` },
-              type: 'loyalty_reward', 
-              createdAt: serverTimestamp(),
-              expiresAt: expiresAt, 
-          });
-          if (Number(selectedMilestone) === 20) {
-              batch.set(customerRef, { points: increment(-20), redeemedMilestones: [] }, { merge: true });
-          } else {
-              batch.update(customerRef, { redeemedMilestones: arrayUnion(selectedMilestone) });
-          }
-          await batch.commit();
+          await call("reward",{milestone:Number(selectedMilestone),requestId:rewardKey.current});
           setModalOpen(false);
           setTimeout(() => {
               if (Number(selectedMilestone) === 20) alert("🎉 恭喜集滿 20 點！已為您兌換大獎，並開啟新的一張集點卡！");
               else alert(`🎉 已兌換 ${selectedMilestone} 點好禮，請到下方「我的獎品匣」查看！`);
           }, 100);
-      } catch (error) { console.error("Redeem milestone failed:", error); alert("兌換失敗，請稍後再試"); }
+      } catch (error) { console.error("Redeem milestone failed:", error); alert(error.message || "兌換失敗，請稍後再試"); }
       setIsProcessing(false);
   };
 

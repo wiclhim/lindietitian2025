@@ -5,15 +5,19 @@
   "keywords": [],
   "main": "src/index.tsx",
   "dependencies": {
+    "firebase": "12.6.0",
+    "firebase-admin": "14.6.0",
+    "lucide-react": "0.560.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-scripts": "^5.0.0",
-    "firebase": "12.6.0",
-    "lucide-react": "0.560.0"
+    "tailwindcss": "3.4.19"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
     "@types/react": "19.0.0",
     "@types/react-dom": "19.0.0",
+    "ajv": "8.17.1",
     "loader-utils": "3.2.1",
     "typescript": "5.7.2"
   },
@@ -21,7 +25,8 @@
     "start": "react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test --env=jsdom",
-    "eject": "react-scripts eject"
+    "eject": "react-scripts eject",
+    "test:security": "node tests/permissions.cjs"
   },
   "browserslist": [
     ">0.2%",

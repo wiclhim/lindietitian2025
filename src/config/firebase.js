@@ -2,7 +2,7 @@
 
 import { initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
-import { getAuth } from "firebase/auth";
+import { initializeAuth, inMemoryPersistence } from "firebase/auth";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAJdTZN7LZxWv_B76NkCyC6Vn2S4YkPdSE",
@@ -28,7 +28,7 @@ try {
       app = window.firebaseAppInstance;
   }
   
-  auth = getAuth(app);
+  auth = initializeAuth(app, { persistence: inMemoryPersistence });
   db = getFirestore(app);
   
 } catch (error) {

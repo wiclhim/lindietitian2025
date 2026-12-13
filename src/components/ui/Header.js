@@ -7,7 +7,7 @@ function Header({ view, setView, goToMenu, handleLogout, theme, isDemoMode }) {
       <header className={`p-4 shadow-lg sticky ${isDemoMode ? 'top-6' : 'top-0'} z-20 border-b-4 transition-all`}
               style={{ backgroundColor: theme.colors.primary, borderColor: theme.colors.accent }}>
         <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-2 cursor-pointer active:opacity-80 transition-opacity" onClick={() => setView("landing")}>
+          <div className="flex items-center gap-2 cursor-pointer active:opacity-80 transition-opacity" onClick={() => handleLogout ? handleLogout() : setView("landing")}>
             <theme.icon className="w-7 h-7" style={{ color: theme.colors.accent }} />
             <div>
               <h1 className="text-lg md:text-2xl font-bold tracking-wider drop-shadow-sm leading-tight text-white">木木營養食</h1>

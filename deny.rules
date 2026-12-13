@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Loyalty client access remains off until staff/member authorization is ready.
+    // Existing documents are not modified by these rules.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

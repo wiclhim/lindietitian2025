@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { collection, getDocs, setDoc, doc, addDoc, query, where, writeBatch } from "firebase/firestore";
 import { Settings, Download, Upload, AlertTriangle, Clock, RefreshCw, Trash2 } from "lucide-react";
 import { db } from "../../config/firebase";
-import { ADMIN_PIN } from "../../config/constants";
+import { call, logout } from "../../config/member";
 
 const DataBackupSystem = ({ theme, isDemoMode }) => {
   const [processing, setProcessing] = useState(false);
@@ -28,7 +28,11 @@ const DataBackupSystem = ({ theme, isDemoMode }) => {
     try {
       const customersSnap = await getDocs(customersRef);
       const prizesSnap = await getDocs(prizesRef);
-      const data = { customers: customersSnap.docs.map((d) => ({ id: d.id, ...d.data() })), prizes: prizesSnap.docs.map((d) => ({ id: d.id, ...d.data() })), exportDate: new Date().toISOString() };
+      const customers = customersSnap.docs.map(d=>{
+        const {pin,password,box,hash,salt,...profile}=d.data();
+        return {...profile,id:d.id};
+      });
+      const data = { customers, prizes: prizesSnap.docs.map(d=>({...d.data(),id:d.id})), exportDate: new Date().toISOString() };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href = url; a.download = `wood_food_backup_${new Date().toISOString().split("T")[0]}.json`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
@@ -55,7 +59,7 @@ const DataBackupSystem = ({ theme, isDemoMode }) => {
         const data = JSON.parse(event.target.result);
         if (!data.customers || !Array.isArray(data.customers)) throw new Error("檔案格式錯誤：找不到顧客資料");
         setStatus(`正在還原 ${data.customers.length} 筆顧客資料...`);
-        const customerPromises = data.customers.map(async (c) => { const { id, ...cData } = c; const docId = c.phone || id; if (!docId) return; await setDoc(doc(customersRef, docId), cData, { merge: true }); });
+        const customerPromises = data.customers.map(async (c) => { const { id, pin, password, box, hash, salt, ...cData } = c; const docId = c.phone || id; if (!docId) return; await setDoc(doc(customersRef, docId), cData, { merge: true }); });
         let prizePromises = []; if (data.prizes && Array.isArray(data.prizes)) { prizePromises = data.prizes.map(async (p) => { const { id, ...pData } = p; if (id) await setDoc(doc(prizesRef, id), pData, { merge: true }); else await addDoc(prizesRef, pData); }); }
         await Promise.all([...customerPromises, ...prizePromises]);
         setStatus(`還原成功！已更新 ${data.customers.length} 位顧客與 ${data.prizes?.length || 0} 個獎品設定。`);
@@ -66,7 +70,7 @@ const DataBackupSystem = ({ theme, isDemoMode }) => {
   };
 
   const handleFixExpiry = async () => {
-    if (resetPin !== ADMIN_PIN) { alert("密碼錯誤，無法執行"); return; }
+    try {await call("reauth",{pin:resetPin});}catch(err){alert(err.message);return;}
     setProcessing(true); setStatus("正在校正效期...");
     if (isDemoMode) {
         setTimeout(() => {
@@ -113,7 +117,7 @@ const DataBackupSystem = ({ theme, isDemoMode }) => {
   };
 
   const handleResetEvent = async () => {
-    if (resetPin !== ADMIN_PIN) { alert("密碼錯誤，無法執行重置"); return; }
+    try {await call("reauth",{pin:resetPin});}catch(err){alert(err.message);return;}
     setProcessing(true); setStatus("正在重置活動資料...");
     if (isDemoMode) {
         setTimeout(() => {
@@ -154,10 +158,11 @@ const DataBackupSystem = ({ theme, isDemoMode }) => {
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto pt-8 border-t" style={{ borderColor: theme.colors.cardBorder }}>
+      <ChangeManagerPassword />
       <div className="bg-white p-6 rounded-3xl border text-center" style={{ borderColor: theme.colors.cardBorder }}><h3 className="text-xl font-bold mb-2 flex items-center justify-center gap-2" style={{ color: theme.colors.textDark }}><Settings className="w-6 h-6" /> 資料庫安全中心</h3><p className="text-sm md:text-base text-gray-500">管理備份與系統重置功能。<br />執行任何重置前，強烈建議先下載備份檔。</p></div>
       <div className="grid md:grid-cols-2 gap-6">
         <div className="bg-white p-8 rounded-3xl shadow-sm border flex flex-col items-center gap-4 hover:shadow-md transition-shadow" style={{ borderColor: theme.colors.cardBorder }}>
-          <div className="bg-blue-50 p-5 rounded-full"><Download className="w-10 h-10 text-blue-600" /></div><div className="text-center"><h4 className="font-bold text-gray-800 text-lg mb-1">下載備份檔</h4><p className="text-sm text-gray-500 mb-4">匯出所有顧客與獎品資料 (.json)</p></div><button onClick={handleDownload} disabled={processing} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-sm active:scale-95 disabled:opacity-50 flex justify-center items-center gap-2 text-lg">{processing ? "處理中..." : "立即下載"}</button>
+          <div className="bg-blue-50 p-5 rounded-full"><Download className="w-10 h-10 text-blue-600" /></div><div className="text-center"><h4 className="font-bold text-gray-800 text-lg mb-1">下載備份檔</h4><p className="text-sm text-gray-500 mb-4">匯出顧客與獎品資料，不含查詢密碼 (.json)</p></div><button onClick={handleDownload} disabled={processing} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-sm active:scale-95 disabled:opacity-50 flex justify-center items-center gap-2 text-lg">{processing ? "處理中..." : "立即下載"}</button>
         </div>
         <div className="bg-white p-8 rounded-3xl shadow-sm border flex flex-col items-center gap-4 hover:shadow-md transition-shadow relative" style={{ borderColor: theme.colors.cardBorder }}>
           <div className="bg-green-50 p-5 rounded-full"><Upload className="w-10 h-10 text-green-600" /></div><div className="text-center"><h4 className="font-bold text-gray-800 text-lg mb-1">上傳還原</h4><p className="text-sm text-gray-500 mb-4">將備份檔寫回資料庫 (會覆蓋舊資料)</p></div>
@@ -203,3 +208,20 @@ const DataBackupSystem = ({ theme, isDemoMode }) => {
 };
 
 export default DataBackupSystem;
+function ChangeManagerPassword(){
+  const [pin,setPin]=useState(""),[next,setNext]=useState(""),[again,setAgain]=useState("");
+  return <details className="rounded-2xl bg-white border p-5 text-gray-800">
+    <summary className="font-bold cursor-pointer">更換店長密碼</summary>
+    <form className="grid gap-3 mt-3" onSubmit={async e=>{
+      e.preventDefault();
+      if(next!==again)return alert("兩次新密碼不同");
+      try{await call("changePassword",{pin,next}); alert("已變更，請重新登入"); await logout();}
+      catch(err){alert(err.message);}
+    }}>
+      <input type="password" required value={pin} autoComplete="current-password" placeholder="目前店長密碼" className="border rounded-xl p-3" onChange={e=>setPin(e.target.value)}/>
+      <input type="password" required minLength={12} value={next} autoComplete="new-password" placeholder="新密碼，至少 12 個字元" className="border rounded-xl p-3" onChange={e=>setNext(e.target.value)}/>
+      <input type="password" required value={again} autoComplete="new-password" placeholder="再次輸入新密碼" className="border rounded-xl p-3" onChange={e=>setAgain(e.target.value)}/>
+      <button className="bg-gray-800 text-white p-3 rounded-xl">確認變更並重新登入</button>
+    </form>
+  </details>;
+}

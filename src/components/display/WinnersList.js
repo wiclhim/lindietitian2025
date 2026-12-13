@@ -1,6 +1,6 @@
 // src/components/display/WinnersList.js
 import React, { useState, useEffect } from "react";
-import { collection, onSnapshot } from "firebase/firestore";
+import { call } from "../../config/member";
 import { PartyPopper, Trophy } from "lucide-react";
 import { db } from "../../config/firebase"; // 記得引入 db
 
@@ -8,15 +8,9 @@ const WinnersList = ({ theme }) => {
   const [winners, setWinners] = useState([]);
 
   useEffect(() => {
-    if (!db) return;
-    const unsubscribe = onSnapshot(collection(db, "prizes"), (snapshot) => {
-      const fetchedWinners = snapshot.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((p) => p.claimed === true && p.type !== 'loyalty_reward'); 
-      fetchedWinners.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-      setWinners(fetchedWinners);
-    });
-    return () => unsubscribe();
+    let live=true;
+    call("winners").then(data=>{if(live)setWinners(data.items);}).catch(()=>{});
+    return ()=>{live=false;};
   }, []);
 
   if (winners.length === 0) return null;
@@ -40,7 +34,7 @@ const WinnersList = ({ theme }) => {
                             <p className="text-xs text-gray-500 font-medium">
                                 得主: {w.winner?.name || "幸運兒"} 
                                 <span className="ml-1 opacity-70">
-                                    ({w.winner?.phone?.slice(0, 4)}***{w.winner?.phone?.slice(-3)})
+                                    ({w.winner?.phone})
                                 </span>
                             </p>
                         </div>
