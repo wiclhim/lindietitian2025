@@ -95,6 +95,30 @@ import LoyaltyCard from "./components/display/LoyaltyCard";
 const ThemeContext = React.createContext();
 
 export default function App() {
+  if (/^\/menu\/?$/.test(window.location.pathname)) {
+    return <PublicMenuPage />;
+  }
+  return <StorefrontApp />;
+}
+
+function PublicMenuPage() {
+  const theme = THEMES.daily;
+  const goHome = () => window.location.assign("/");
+
+  return (
+    <ThemeContext.Provider value={theme}>
+      <div className={`min-h-screen font-sans bg-gradient-to-br ${theme.colors.bgGradient} text-base md:text-lg`}
+           style={{ color: theme.colors.textMain }}>
+        <Header view="landing" setView={goHome} theme={theme} />
+        <main className="max-w-lg md:max-w-5xl mx-auto p-4 md:p-8 pb-24 md:pb-12 relative z-10">
+          <MenuView goBack={goHome} theme={theme} />
+        </main>
+      </div>
+    </ThemeContext.Provider>
+  );
+}
+
+function StorefrontApp() {
   const [user, setUser] = useState(null);
   const [view, setView] = useState("landing");
   const [currentUserData, setCurrentUserData] = useState(null);
