@@ -106,8 +106,16 @@ async function test(){
  console.log('Verified current PIN, ownership, old sessions revoked, new PIN and history preserved');
  for(let i=0;i<5;i++)await assert.rejects(req('stranger','login',{phone:bob.phone,pin:'9999'}),{status:401});
  await assert.rejects(req('stranger','login',bob),{status:429});
- await req('boss','changePassword',{pin:master,next:crypto.randomUUID()});
+ const managerPin='021583';
+ for(const next of ['12345',master,'a'.repeat(101)])
+   await assert.rejects(req('boss','changePassword',{pin:master,next}),{status:400});
+ await req('boss','changePassword',{pin:master,next:managerPin});
  await denied(getDoc(doc(m,path)));
+ await assert.rejects(req('manager-new','manager',{pin:master}),{status:401});
+ await req('manager-new','manager',{pin:managerPin});
+ await req('manager-new','reauth',{pin:managerPin});
+ await req('manager-new','changePassword',{pin:managerPin,next:crypto.randomUUID()});
+ console.log('Manager accepts six digits including leading zero and longer passwords, rejects five');
  console.log('Login, logout, attempt limit and manager revocation OK');
 }
 test().catch(e=>{console.error(e.code,e.message?.slice(0,400),e.stack?.split('\n').filter(l=>l.includes('tests.cjs')).slice(0,3));process.exitCode=1}).finally(async()=>env?.cleanup());

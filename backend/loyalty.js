@@ -79,8 +79,8 @@ function makeService({db, identify}) {
       ensure(current.uid===s.uid,denied,401);
       if(action==='reauth')return {ok:true};
       if(action==='changePassword') {
-        ensure(typeof b.next==='string' && b.next.length>=12 && b.next.length<=100 && b.next!==pin,
-          '請設定至少 12 個字元，且與原密碼不同');
+        ensure(typeof b.next==='string' && b.next.length>=6 && b.next.length<=100 && b.next!==pin,
+          '請設定 6～100 個字元的新密碼，且須與原密碼不同');
         const next={...await verifier(b.next),uid:randomUUID(),ready:current.ready};
         await db.runTransaction(async tx=>{
           ensure((await tx.get(staffRef)).data()?.uid===s.uid,denied,401);

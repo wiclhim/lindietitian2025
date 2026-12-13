@@ -219,8 +219,8 @@ function ChangeManagerPassword(){
       catch(err){alert(err.message);}
     }}>
       <input type="password" required value={pin} autoComplete="current-password" placeholder="目前店長密碼" className="border rounded-xl p-3" onChange={e=>setPin(e.target.value)}/>
-      <input type="password" required minLength={12} value={next} autoComplete="new-password" placeholder="新密碼，至少 12 個字元" className="border rounded-xl p-3" onChange={e=>setNext(e.target.value)}/>
-      <input type="password" required value={again} autoComplete="new-password" placeholder="再次輸入新密碼" className="border rounded-xl p-3" onChange={e=>setAgain(e.target.value)}/>
+      <input type="password" required minLength={6} maxLength={100} value={next} autoComplete="new-password" placeholder="新密碼，至少 6 個字元" className="border rounded-xl p-3" onChange={e=>setNext(e.target.value)}/>
+      <input type="password" required minLength={6} maxLength={100} value={again} autoComplete="new-password" placeholder="再次輸入新密碼" className="border rounded-xl p-3" onChange={e=>setAgain(e.target.value)}/>
       <button className="bg-gray-800 text-white p-3 rounded-xl">確認變更並重新登入</button>
     </form>
   </details>;
