@@ -53,7 +53,7 @@ function makeService({db, identify}) {
     ensure(s && millis(s.until)>Date.now(),denied,401);
     const proof=await (s.role==='manager'?staffRef:cred(s.phone)).get();
     ensure(proof.data()?.uid===s.uid,denied,401);
-    return {...s,session};
+    return {...s,session,memberId:proof.data().memberId||s.uid};
   }
   async function register({phone,pin,name},visit) {
     ensure(validPhone(phone)&&/^09\d{8}$/.test(phone),'請輸入 09 開頭的 10 碼手機號碼');
@@ -93,7 +93,7 @@ function makeService({db, identify}) {
       await throttle('pin-access:'+s.uid,10);
       const record=(await cred(phone).get()).data();
       ensure(record?.box,'此會員沒有可顯示的查詢密碼',404);
-      await db.collection('_audit').doc().create({action,member:record.uid,staff:s.uid,at:new Date()});
+      await db.collection('_audit').doc().create({action,member:record.memberId||record.uid,staff:s.uid,at:new Date()});
       return {pin:reveal(phone,record)};
     }
     if(action==='addCustomer') {
@@ -109,11 +109,31 @@ function makeService({db, identify}) {
         // Reserve the old number so a new registration cannot inherit historical prizes.
         tx.set(cred(phone),{disabled:true,deletedAt:new Date()});
         tx.delete(customer(phone));
-        tx.create(db.collection('_audit').doc(),{action,member:record.uid,staff:s.uid,at:new Date()});
+        tx.create(db.collection('_audit').doc(),{action,member:record.memberId||record.uid,staff:s.uid,at:new Date()});
       });
       return {ok:true};
     }
     throw new PublicError(403,'不允許此操作');
+  }
+  async function changeMemberPin(s,b,ip) {
+    // Only the verified session selects the account. Never accept a target from the form.
+    ensure(b.phone===undefined,'無法指定其他帳號',403);
+    ensure(validPin(b.next) && b.next!==b.pin,'請設定與原密碼不同的 4～6 碼數字');
+    await throttle('change-pin:'+ip,25);
+    const ref=cred(s.phone);
+    const old=await checkPassword(ref,b.pin);
+    ensure(old.uid===s.uid,denied,401);
+    // A new uid invalidates every old session. Keep the audit and request IDs stable.
+    const replacement={...await protect(s.phone,b.next),memberId:s.memberId};
+    await db.runTransaction(async tx=>{
+      const live=(await tx.get(s.session)).data();
+      ensure(live?.uid===s.uid && millis(live.until)>Date.now(),denied,401);
+      ensure((await tx.get(ref)).data()?.uid===s.uid,denied,401);
+      tx.set(ref,replacement);
+      tx.delete(s.session);
+      tx.create(db.collection('_audit').doc(),{action:'changeMemberPin',member:s.memberId,at:new Date()});
+    });
+    return {ok:true};
   }
   async function member(s,b) {
     const {phone}=s;
@@ -134,7 +154,7 @@ function makeService({db, identify}) {
         const {date,amount,bentoQty}=b;
         ensure(goodDate(date)&&date<=day(+now)&&count(amount,10000000)&&count(bentoQty,10000)&&amount+bentoQty>0);
         ensure(isId(b.requestId));
-        const req=doc('pending_requests',digest(s.uid+':report:'+b.requestId));
+        const req=doc('pending_requests',digest(s.memberId+':report:'+b.requestId));
         if(!(await tx.get(req)).exists)tx.create(req,{customerId:phone,customerName:c.name||phone,date,
           amount,bentoQty,status:'pending',timestamp:now});
         return {ok:true};
@@ -149,7 +169,7 @@ function makeService({db, identify}) {
       }
       if(action==='reward') {
         ensure([10,15,20].includes(milestone) && isId(b.requestId));
-        const once=doc('_redemptions',digest(s.uid+':'+b.requestId));
+        const once=doc('_redemptions',digest(s.memberId+':'+b.requestId));
         if((await tx.get(once)).exists)return {ok:true};
         const points=Number(c.points),used=c.redeemedMilestones||[];
         ensure(points>=milestone&&!used.map(Number).includes(milestone),'點數不足或已兌換',409);
@@ -200,11 +220,12 @@ function makeService({db, identify}) {
       const record=action==='register'?await register(b):await checkPassword(manager?staffRef:cred(phone),pin);
       return newSession(sid,record,manager?'manager':'member',manager?null:phone);
     }
+    if(action==='logout'){await doc('_sessions',sid).delete();return {ok:true};}
     const s=await requireSession(sid);
-    if(action==='logout'){await s.session.delete();return {ok:true};}
     if(s.role==='manager')return staff(s,b,ip);
     ensure(s.role==='member','無權限',403);
-    if(action==='report')await throttle('submit:'+s.uid,15);
+    if(action==='changeMemberPin')return changeMemberPin(s,b,ip);
+    if(action==='report')await throttle('submit:'+s.memberId,15);
     return member(s,b);
   };
 }

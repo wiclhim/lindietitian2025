@@ -3,6 +3,7 @@ import GameCenter from "./features/games/GameCenter";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {collection, doc, onSnapshot, query, where} from "firebase/firestore";
 import { call, login, logout } from "./config/member";
+import ChangeMemberPin from "./components/ui/ChangeMemberPin";
 
 import {
   Gift,
@@ -433,7 +434,11 @@ function CustomerLogin({ setView, setCurrentUserData, theme, isDemoMode }) {
         <div><label className="block text-base font-medium text-gray-600 mb-2">手機號碼</label><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0912345678" className="w-full p-4 border border-gray-300 rounded-xl outline-none text-gray-800 text-lg bg-gray-50 text-black" required inputMode="tel" /></div>
         {isRegistering && <div className="animate-in slide-in-from-top-2"><label className="block text-base font-medium text-gray-600 mb-2">您的稱呼</label><input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：王小明" maxLength={40} className="w-full p-4 border border-gray-300 rounded-xl outline-none text-gray-800 text-lg bg-gray-50 text-black" required /></div>}
         <div><label className="block text-base font-medium text-gray-600 mb-2">{isRegistering ? "設定查詢密碼（4～6 碼數字）" : "查詢密碼"}</label><input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="••••" className="w-full p-4 border border-gray-300 rounded-xl outline-none text-gray-800 text-lg bg-gray-50 text-black" required inputMode={isRegistering?"numeric":"text"} autoComplete={isRegistering?"new-password":"current-password"} pattern={isRegistering?"[0-9]{4,6}":undefined} aria-label="查詢密碼" title={isRegistering?"請輸入 4～6 碼數字":undefined} />
-        {isRegistering&&<p className="mt-2 text-sm leading-6 text-gray-700">請設定 4～6 碼數字，僅供本店查詢使用。店長經驗證後可查看此密碼，請勿使用金融卡、手機解鎖或其他帳號的密碼。</p>}</div>
+        {isRegistering ? <p className="mt-2 text-sm leading-6 text-gray-700">請設定 4～6 碼數字，僅供本店查詢使用。店長經驗證後可查看此密碼，請勿使用金融卡、手機解鎖或其他帳號的密碼。</p> :
+          <p className="mt-3 text-sm leading-6 text-gray-700">
+            忘記密碼了嗎？請到店或
+            <a href={`https://line.me/R/ti/p/${LINE_ID}`} target="_blank" rel="noopener noreferrer" className="mx-1 font-bold underline underline-offset-4 text-emerald-800">用 LINE 聯絡店長</a>，核對身分後可協助查詢。請勿在訊息中傳送密碼。
+          </p>}</div>
         {msg && <p className="text-base font-bold text-center bg-red-50 p-3 rounded-xl border border-red-100 text-red-600">{msg}</p>}
         <button disabled={loading} className="w-full text-white font-bold py-4 rounded-xl shadow-lg active:shadow-none active:translate-y-1 transition-all disabled:opacity-50 text-lg md:text-xl mt-4"
                 style={{ backgroundColor: theme.colors.primary }}>
@@ -673,6 +678,8 @@ function CustomerDashboard({ userData, goToMenu, theme, isDemoMode, eventType = 
             <div className="mt-8"><p className="text-xs md:text-sm opacity-80 mb-1">目前累積消費</p><div className="flex items-baseline gap-2"><span className="text-5xl md:text-6xl font-mono font-bold drop-shadow-md text-white">${data.totalSpent}</span><span className="text-lg opacity-80">元</span></div></div>
           </div>
         </div>
+
+        <ChangeMemberPin theme={theme} />
 
         {!isNone && showLoyalty && (
             <LoyaltyCard points={data.points || 0} redeemedMilestones={data.redeemedMilestones || []} onRedeemClick={openRedeemModal} theme={theme} settings={loyaltySettings} />
